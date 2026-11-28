@@ -24,6 +24,14 @@ const typing = (target) => target.closest?.("input, textarea, [contenteditable]"
 const ants = startAnts();
 if (load("ants") === "0") ants.setPaused(true);
 
+// ----- Video -----
+// iOS refuses autoplay in Low Power Mode; give those videos controls so they can still be started.
+for (const video of document.querySelectorAll("video[autoplay]")) {
+	video.play()?.catch(() => {
+		video.controls = true;
+	});
+}
+
 // ----- MacPaint Toolbox -----
 const toolbox = $("[data-toolbox]");
 
