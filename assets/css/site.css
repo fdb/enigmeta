@@ -138,7 +138,7 @@ input {
 	top: 28px;
 	left: 16px;
 	z-index: 200;
-	width: 92px;
+	width: 98px;
 	background: var(--paper);
 	border: 1px solid var(--ink);
 	box-shadow: 2px 2px 0 var(--ink);
@@ -194,7 +194,7 @@ input {
 .tool-btn {
 	display: grid;
 	place-items: center;
-	height: 27px;
+	height: 30px;
 	padding: 0;
 	border: 0;
 	background: var(--paper);
