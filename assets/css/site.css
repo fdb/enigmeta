@@ -283,8 +283,7 @@ input {
 }
 @media (max-width: 640px) {
 	.toolbox {
-		top: 8px;
-		left: 8px;
+		display: none;
 	}
 }
 
