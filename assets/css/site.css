@@ -407,6 +407,10 @@ input {
 	max-width: none;
 	pointer-events: none;
 }
+:root[data-tool]:not([data-tool="browse"]) body {
+	user-select: none;
+	-webkit-user-select: none;
+}
 :root[data-tool]:not([data-tool="browse"]) .paint {
 	pointer-events: auto;
 	touch-action: none;
@@ -432,6 +436,8 @@ input {
 	font-family: var(--chrome);
 	line-height: 1;
 	outline: none;
+	user-select: text;
+	-webkit-user-select: text;
 }
 
 .cardnav {

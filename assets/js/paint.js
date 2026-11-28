@@ -710,6 +710,7 @@ function onPointerDown(e) {
 		openTextInput(pt);
 		return;
 	}
+	e.preventDefault();
 	commitTextInput();
 
 	if (currentTool === "bucket") {
@@ -893,6 +894,7 @@ export function setTool(tool) {
 	commitTextInput();
 	currentTool = tool;
 	if (tool !== "browse") {
+		window.getSelection()?.removeAllRanges();
 		ensure();
 		if (tool === "marquee" || tool === "lasso" || tool === "bucket") ensureHicCapture();
 	}
