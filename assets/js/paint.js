@@ -344,15 +344,37 @@ function floodFill(startX, startY, patIdx) {
 	const sx = Math.max(0, Math.min(w - 1, Math.floor(startX)));
 	const sy = Math.max(0, Math.min(h - 1, Math.floor(startY)));
 	const img = ctx.getImageData(0, 0, w, h);
-	const data = img.data;
+	const out = img.data;
+
+	// When HTML-in-Canvas is ready, composite the live page + paint layer as the
+	// boundary reference so the bucket fills inside letters, buttons, and frames.
+	let ref = out;
+	let tol = 0;
+	if (hicReady && hicCanvas) {
+		const comp = document.createElement("canvas");
+		comp.width = w;
+		comp.height = h;
+		const cctx = comp.getContext("2d", { willReadFrequently: true });
+		cctx.drawImage(hicCanvas, 0, 0);
+		cctx.drawImage(canvas, 0, 0);
+		ref = cctx.getImageData(0, 0, w, h).data;
+		tol = 28;
+	}
+
 	const i0 = (sy * w + sx) * 4;
-	const tr = data[i0], tg = data[i0 + 1], tb = data[i0 + 2], ta = data[i0 + 3];
+	const tr = ref[i0], tg = ref[i0 + 1], tb = ref[i0 + 2], ta = ref[i0 + 3];
 
 	const visited = new Uint8Array(w * h);
 	const match = (idx) => {
 		if (visited[idx]) return false;
 		const p = idx * 4;
-		return data[p] === tr && data[p + 1] === tg && data[p + 2] === tb && data[p + 3] === ta;
+		if (!tol) return ref[p] === tr && ref[p + 1] === tg && ref[p + 2] === tb && ref[p + 3] === ta;
+		return (
+			Math.abs(ref[p] - tr) <= tol &&
+			Math.abs(ref[p + 1] - tg) <= tol &&
+			Math.abs(ref[p + 2] - tb) <= tol &&
+			Math.abs(ref[p + 3] - ta) <= tol
+		);
 	};
 
 	const stack = [[sx, sy]];
@@ -368,10 +390,10 @@ function floodFill(startX, startY, patIdx) {
 			const p = idx * 4;
 			const ink = patternBit(patIdx, x, y);
 			const c = ink ? 0 : 255;
-			data[p] = c;
-			data[p + 1] = c;
-			data[p + 2] = c;
-			data[p + 3] = 255;
+			out[p] = c;
+			out[p + 1] = c;
+			out[p + 2] = c;
+			out[p + 3] = 255;
 
 			if (y > 0) {
 				const up = match((y - 1) * w + x);
@@ -872,7 +894,7 @@ export function setTool(tool) {
 	currentTool = tool;
 	if (tool !== "browse") {
 		ensure();
-		if (tool === "marquee" || tool === "lasso") ensureHicCapture();
+		if (tool === "marquee" || tool === "lasso" || tool === "bucket") ensureHicCapture();
 	}
 	document.documentElement.dataset.tool = tool;
 }
