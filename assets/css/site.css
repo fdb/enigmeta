@@ -223,12 +223,11 @@ input {
 }
 .toolbox-sizes {
 	display: grid;
-	grid-template-columns: repeat(5, 1fr);
+	grid-template-columns: repeat(4, 1fr);
 	gap: 1px;
 	background: var(--ink);
 }
-.size-btn,
-.fill-btn {
+.size-btn {
 	display: grid;
 	place-items: center;
 	height: 20px;
@@ -240,15 +239,13 @@ input {
 }
 .size-btn span {
 	display: block;
-	width: 11px;
+	width: 14px;
 	background: currentColor;
 }
-.size-btn:hover,
-.fill-btn:hover {
+.size-btn:hover {
 	background: var(--light);
 }
-.size-btn[aria-pressed="true"],
-.fill-btn[aria-pressed="true"] {
+.size-btn[aria-pressed="true"] {
 	background: var(--ink);
 	color: var(--paper);
 }
@@ -416,28 +413,11 @@ input {
 	touch-action: none;
 	cursor: crosshair;
 }
-:root[data-tool="text"] .paint {
-	cursor: text;
-}
 :root[data-tool="eraser"] .paint {
 	cursor: cell;
 }
 :root[data-tool-drag="move"] .paint {
 	cursor: move;
-}
-.paint-text-input {
-	position: absolute;
-	z-index: 7;
-	min-width: 1ch;
-	padding: 0 2px;
-	border: 1px dotted var(--ink);
-	background: var(--paper);
-	color: var(--ink);
-	font-family: var(--chrome);
-	line-height: 1;
-	outline: none;
-	user-select: text;
-	-webkit-user-select: text;
 }
 
 .cardnav {

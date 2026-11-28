@@ -44,7 +44,6 @@ let selection = null;
 let dragSel = null;
 let antTimer = null;
 let antOffset = 0;
-let textInput = null;
 const undoStack = [];
 
 const patternTiles = PATTERNS.map((_, i) => makePatternTile(i));
@@ -648,70 +647,12 @@ function stopAntsAnimation() {
 	antTimer = null;
 }
 
-// ----- Text tool -----
-
-function openTextInput(pt) {
-	commitTextInput();
-	const input = document.createElement("input");
-	input.type = "text";
-	input.className = "paint-text-input";
-	const fontSize = 18 + brushSize * 5;
-	input.style.left = pt.x + "px";
-	input.style.top = Math.max(0, pt.y - fontSize) + "px";
-	input.style.fontSize = fontSize + "px";
-	input.dataset.x = pt.x;
-	input.dataset.y = pt.y;
-	input.dataset.size = fontSize;
-	card.append(input);
-	textInput = input;
-	input.focus();
-
-	input.addEventListener("keydown", (e) => {
-		if (e.key === "Enter") {
-			e.preventDefault();
-			commitTextInput();
-		} else if (e.key === "Escape") {
-			e.preventDefault();
-			input.remove();
-			textInput = null;
-		}
-	});
-	input.addEventListener("blur", () => commitTextInput());
-}
-
-function commitTextInput() {
-	if (!textInput) return;
-	const input = textInput;
-	textInput = null;
-	const text = input.value;
-	const x = Number(input.dataset.x);
-	const y = Number(input.dataset.y);
-	const fontSize = Number(input.dataset.size);
-	input.remove();
-	if (!text.trim()) return;
-
-	pushUndo();
-	ctx.save();
-	ctx.font = `${fontSize}px "Jersey 15", "Chicago", sans-serif`;
-	ctx.textBaseline = "alphabetic";
-	ctx.fillStyle = patternIndex === WHITE_PATTERN ? "#fff" : "#000";
-	ctx.fillText(text, x, y);
-	ctx.restore();
-	persist();
-}
-
 // ----- Pointer events -----
 
 function onPointerDown(e) {
 	if (e.button !== 0 && e.pointerType === "mouse") return;
-	const pt = point(e);
-
-	if (currentTool === "text") {
-		openTextInput(pt);
-		return;
-	}
 	e.preventDefault();
-	commitTextInput();
+	const pt = point(e);
 
 	if (currentTool === "bucket") {
 		commitSelection();
@@ -891,7 +832,6 @@ function onPointerUp(e) {
 
 export function setTool(tool) {
 	commitSelection();
-	commitTextInput();
 	currentTool = tool;
 	if (tool !== "browse") {
 		window.getSelection()?.removeAllRanges();
@@ -937,7 +877,6 @@ export function undo() {
 }
 
 export function erase() {
-	commitTextInput();
 	if (selection?.liveNode) selection.liveNode.remove();
 	selection = null;
 	dragSel = null;
