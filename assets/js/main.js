@@ -1,4 +1,4 @@
-import { cardIndex, load, save, stack } from "./state.js";
+import { cardIndex, load, reducedMotion, save, stack } from "./state.js";
 import { startAnts } from "./ants.js";
 import {
 	PATTERNS,
@@ -204,6 +204,100 @@ document.addEventListener("keydown", (e) => {
 		const n = stack.length;
 		location.href = stack[(cardIndex + (e.key === "ArrowRight" ? 1 : n - 1)) % n][1];
 	}
+});
+
+// ----- Classic Mac reboot (clicking the window closebox) -----
+const HAPPY_MAC_SVG = `<svg viewBox="0 0 24 30" width="48" height="60" shape-rendering="crispEdges" aria-hidden="true">
+	<rect x="2" y="1" width="20" height="24" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
+	<rect x="4" y="25" width="16" height="4" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>
+	<rect x="5" y="4" width="14" height="12" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5"/>
+	<rect x="8" y="7" width="2" height="2" fill="var(--ink)"/>
+	<rect x="14" y="7" width="2" height="2" fill="var(--ink)"/>
+	<rect x="11" y="9" width="2" height="2" fill="var(--ink)"/>
+	<rect x="8" y="12" width="1" height="1" fill="var(--ink)"/>
+	<rect x="9" y="13" width="6" height="1" fill="var(--ink)"/>
+	<rect x="15" y="12" width="1" height="1" fill="var(--ink)"/>
+	<rect x="5" y="20" width="3" height="2" fill="var(--ink)"/>
+	<rect x="13" y="20" width="6" height="1" fill="var(--ink)"/>
+</svg>`;
+
+function playBootChime() {
+	if (reducedMotion) return;
+	try {
+		const AudioCtx = window.AudioContext || window.webkitAudioContext;
+		if (!AudioCtx) return;
+		const ac = new AudioCtx();
+		const osc = ac.createOscillator();
+		const gain = ac.createGain();
+		osc.type = "triangle";
+		osc.frequency.setValueAtTime(739.99, ac.currentTime); // Classic Mac Plus F#5 beep
+		gain.gain.setValueAtTime(0.06, ac.currentTime);
+		gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.32);
+		osc.connect(gain);
+		gain.connect(ac.destination);
+		osc.start();
+		osc.stop(ac.currentTime + 0.34);
+		osc.onended = () => ac.close();
+	} catch {}
+}
+
+let rebooting = false;
+function reboot() {
+	if (rebooting) return;
+	rebooting = true;
+
+	const overlay = document.createElement("div");
+	overlay.className = "mac-boot";
+	overlay.setAttribute("role", "status");
+	overlay.setAttribute("aria-live", "polite");
+	overlay.innerHTML = `<div class="mac-boot-happy">${HAPPY_MAC_SVG}</div><div class="mac-boot-welcome">${HAPPY_MAC_SVG.replace('width="48" height="60"', 'width="32" height="40"')}<span>Welcome to Enigmeta.</span></div>`;
+	document.body.append(overlay);
+
+	const resetPage = () => {
+		erase();
+		selectTool("browse");
+		selectSize(2);
+		toggleFill(true);
+		selectPattern(0);
+		if (toolbox) {
+			toolbox.style.left = "";
+			toolbox.style.top = "";
+			toolbox.removeAttribute("data-collapsed");
+			$("[data-toolbox-toggle]")?.setAttribute("aria-expanded", "true");
+			save("toolbox:pos", null);
+			save("toolbox:collapsed", null);
+		}
+		window.getSelection()?.removeAllRanges();
+	};
+
+	if (reducedMotion) {
+		overlay.dataset.phase = "welcome";
+		resetPage();
+		setTimeout(() => {
+			overlay.remove();
+			rebooting = false;
+		}, 450);
+		return;
+	}
+
+	// Phase 1: Black CRT reset -> Phase 2: 50% grey + Happy Mac + chime -> Phase 3: Welcome dialog -> Done
+	setTimeout(() => {
+		overlay.dataset.phase = "happy";
+		playBootChime();
+		resetPage();
+	}, 260);
+	setTimeout(() => {
+		overlay.dataset.phase = "welcome";
+	}, 980);
+	setTimeout(() => {
+		overlay.remove();
+		rebooting = false;
+	}, 1820);
+}
+
+$("[data-reboot]")?.addEventListener("click", (e) => {
+	e.preventDefault();
+	reboot();
 });
 
 // ----- Initial state -----

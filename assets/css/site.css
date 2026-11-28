@@ -959,6 +959,49 @@ pre {
 	z-index: 100;
 }
 
+/* ---------- Classic Mac reboot sequence ---------- */
+
+.mac-boot {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	display: grid;
+	place-items: center;
+	background: var(--ink);
+	color: var(--ink);
+	cursor: wait;
+	user-select: none;
+}
+.mac-boot[data-phase="happy"],
+.mac-boot[data-phase="welcome"] {
+	background: var(--grey);
+}
+.mac-boot-happy {
+	display: none;
+	filter: drop-shadow(2px 2px 0 var(--ink));
+}
+.mac-boot[data-phase="happy"] .mac-boot-happy {
+	display: block;
+}
+.mac-boot-welcome {
+	display: none;
+	align-items: center;
+	gap: 22px;
+	padding: 26px 40px;
+	background: var(--paper);
+	border: 2px solid var(--ink);
+	outline: 2px solid var(--paper);
+	box-shadow: 0 0 0 3px var(--ink), 5px 5px 0 3px var(--ink);
+	font-family: var(--chrome);
+	font-size: 32px;
+	line-height: 1.1;
+	-webkit-font-smoothing: none;
+	font-smooth: never;
+}
+.mac-boot[data-phase="welcome"] .mac-boot-welcome {
+	display: flex;
+}
+
 /* ---------- Visual effects between cards ----------
    Cross-document view transitions. The old card stays put and the new one is
    revealed on top of it, in steps, the way HyperCard drew them. */
