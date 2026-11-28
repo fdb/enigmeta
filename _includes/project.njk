@@ -1,0 +1,16 @@
+---
+layout: base
+bodyClass: page-project
+---
+<article>
+	<header class="card-header">
+		{% set trail = [{ url: "/projects/", title: "Projects" }] %}{% include "crumbs.njk" %}
+		<h1>{{ title }}</h1>
+		<p class="card-date">{{ page.date | year }}</p>
+	</header>
+	<div class="prose">
+		{{ content | safe }}
+		{% for image in images %}<img src="{{ image }}" alt="{{ title }}" class="project-image">
+		{% endfor %}
+	</div>
+</article>

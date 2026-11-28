@@ -1,0 +1,12 @@
+---
+layout: base
+---
+<article>
+	<header class="card-header">
+		{% include "crumbs.njk" %}
+		<h1>{{ title }}</h1>
+	</header>
+	<div class="prose">
+		{{ content | safe }}
+	</div>
+</article>
