@@ -54,6 +54,7 @@ html {
 }
 
 body {
+	position: relative;
 	margin: 0;
 	min-height: 100vh;
 	padding: 28px 12px 110px;
@@ -360,8 +361,9 @@ input {
 }
 .cutouts {
 	position: absolute;
-	inset: 0;
-	z-index: 4;
+	left: 0;
+	top: 0;
+	z-index: 20;
 	pointer-events: none;
 	overflow: hidden;
 }
@@ -381,6 +383,11 @@ input {
 	margin: 0;
 	overflow: visible;
 }
+.desktop-mirror {
+	position: relative;
+	padding: 28px 12px 110px;
+	background: var(--grey);
+}
 .paint,
 .paint-preview {
 	position: absolute;
@@ -391,16 +398,17 @@ input {
 	pointer-events: none;
 }
 .paint {
-	z-index: 5;
+	z-index: 25;
 }
 .paint-preview {
-	z-index: 6;
+	z-index: 26;
 }
 .hic-capture {
 	position: absolute;
 	left: 0;
-	top: 22px;
+	top: 0;
 	z-index: 0;
+	opacity: 0.001;
 	max-width: none;
 	pointer-events: none;
 }

@@ -78,14 +78,16 @@ function snap(v) {
 
 function ensure() {
 	if (canvas) return;
-	card = document.querySelector("[data-card]");
+	card = document.querySelector(".stack-window") || document.querySelector("[data-card]");
 	if (!card) return;
-	const w = Math.ceil(card.clientWidth);
-	const h = Math.ceil(Math.min(card.clientHeight, MAX_HEIGHT));
+	const w = Math.ceil(document.documentElement.clientWidth);
+	const h = Math.ceil(Math.min(Math.max(document.documentElement.scrollHeight, window.innerHeight), MAX_HEIGHT));
 
 	cutoutsLayer = document.createElement("div");
 	cutoutsLayer.className = "cutouts";
-	card.append(cutoutsLayer);
+	cutoutsLayer.style.width = w + "px";
+	cutoutsLayer.style.height = h + "px";
+	document.body.append(cutoutsLayer);
 
 	canvas = document.createElement("canvas");
 	canvas.className = "paint";
@@ -94,7 +96,7 @@ function ensure() {
 	canvas.height = h;
 	canvas.style.width = w + "px";
 	canvas.style.height = h + "px";
-	card.append(canvas);
+	document.body.append(canvas);
 	ctx = canvas.getContext("2d", { willReadFrequently: true });
 	ctx.imageSmoothingEnabled = false;
 
@@ -105,7 +107,7 @@ function ensure() {
 	preview.height = h;
 	preview.style.width = w + "px";
 	preview.style.height = h + "px";
-	card.append(preview);
+	document.body.append(preview);
 	pctx = preview.getContext("2d");
 	pctx.imageSmoothingEnabled = false;
 
@@ -115,26 +117,22 @@ function ensure() {
 	canvas.addEventListener("pointercancel", onPointerUp);
 }
 
-// Clone the card's live HTML (excluding paint canvases & scripts) for both
-// HTML-in-Canvas snapshots and live, text-selectable moved/duplicated cutouts.
+// Clone the full desktop (50% grey background + window chrome + card + cutouts)
+// for both HTML-in-Canvas snapshots and live, text-selectable moved/duplicated cutouts.
 function cloneCardContent(filterRect = null) {
 	const clone = document.createElement("div");
-	clone.className = card.className + " cutout-inner";
+	clone.className = "desktop-mirror cutout-inner";
 	clone.style.width = canvas.width + "px";
 	clone.style.minHeight = canvas.height + "px";
-	for (const child of card.children) {
-		if (
-			child === canvas ||
-			child === preview ||
-			child.classList.contains("paint-text-input") ||
-			child.tagName === "SCRIPT"
-		) {
-			continue;
-		}
-		if (child === cutoutsLayer && filterRect) {
-			const sub = document.createElement("div");
-			sub.className = "cutouts";
-			for (const item of cutoutsLayer.children) {
+	clone.append(card.cloneNode(true));
+
+	if (cutoutsLayer && cutoutsLayer.children.length) {
+		const sub = document.createElement("div");
+		sub.className = "cutouts";
+		sub.style.width = canvas.width + "px";
+		sub.style.height = canvas.height + "px";
+		for (const item of cutoutsLayer.children) {
+			if (filterRect) {
 				const lx = parseFloat(item.style.left) || 0;
 				const ly = parseFloat(item.style.top) || 0;
 				const lw = parseFloat(item.style.width) || 0;
@@ -144,25 +142,23 @@ function cloneCardContent(filterRect = null) {
 					lx + lw > filterRect.x &&
 					ly < filterRect.y + filterRect.h &&
 					ly + lh > filterRect.y;
-				if (overlaps) sub.append(item.cloneNode(true));
+				if (!overlaps) continue;
 			}
-			if (sub.children.length) clone.append(sub);
-			continue;
+			sub.append(item.cloneNode(true));
 		}
-		clone.append(child.cloneNode(true));
+		if (sub.children.length) clone.append(sub);
 	}
+
 	for (const el of clone.querySelectorAll("[id]")) el.removeAttribute("id");
 	for (const s of clone.querySelectorAll("script")) s.remove();
 	return clone;
 }
 
-// HTML-in-Canvas: keep a hidden drawable mirror of the card behind `.card`
-// so marquee & lasso selections can cut and drag real rendered pixels.
+// HTML-in-Canvas: keep a hidden drawable mirror of the full desktop + window
+// so marquee, lasso, and bucket fill work across both the card and the grey desktop.
 function ensureHicCapture() {
 	if (!supportsHtmlInCanvas || !card || !canvas) return;
 	if (hicCanvas) return;
-	const host = card.parentElement;
-	if (!host) return;
 
 	hicCanvas = document.createElement("canvas");
 	hicCanvas.className = "hic-capture";
@@ -173,7 +169,7 @@ function ensureHicCapture() {
 	hicCanvas.height = canvas.height;
 	hicCanvas.style.width = canvas.width + "px";
 	hicCanvas.style.height = canvas.height + "px";
-	host.insertBefore(hicCanvas, card);
+	document.body.append(hicCanvas);
 
 	hicCtx = hicCanvas.getContext("2d");
 	hicCanvas.addEventListener("paint", () => {
@@ -193,7 +189,6 @@ function refreshHicCapture() {
 	hicClone = cloneCardContent();
 	hicClone.classList.remove("cutout-inner");
 	hicClone.setAttribute("drawable", "");
-	hicClone.style.position = "relative";
 	hicClone.style.margin = "0";
 	hicCanvas.append(hicClone);
 	try {
