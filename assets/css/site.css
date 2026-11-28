@@ -281,7 +281,9 @@ input {
 	box-shadow: inset 0 0 0 1px var(--paper);
 	pointer-events: none;
 }
-@media (max-width: 640px) {
+/* The toolbox only shows where it fits beside the card: its right edge (16 + 98 + 2px shadow)
+   must clear the centred 1012px window with room for a 15px scrollbar, which the media width counts. */
+@media (max-width: 1279px) {
 	.toolbox {
 		display: none;
 	}

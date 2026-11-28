@@ -94,6 +94,12 @@ if (toolbox) {
 		return [cx, cy];
 	};
 
+	// When the window narrows and the toolbox hides, go back to browsing so links work again.
+	const toolboxHidden = matchMedia("(max-width: 1279px)");
+	toolboxHidden.addEventListener("change", (e) => {
+		if (e.matches) selectTool("browse");
+	});
+
 	const savedPos = load("toolbox:pos");
 	if (savedPos) {
 		const [x, y] = savedPos.split(",").map(Number);
