@@ -66,7 +66,7 @@ if (patternHost) {
 		btn.dataset.pattern = String(i);
 		btn.title = pat.name;
 		btn.setAttribute("aria-label", pat.name);
-		btn.setAttribute("aria-pressed", String(i === 0));
+		btn.setAttribute("aria-pressed", String(i === 2));
 		const tile = makePatternTile(i);
 		const swatch = document.createElement("canvas");
 		swatch.width = 24;
@@ -258,7 +258,7 @@ function reboot() {
 		selectTool("browse");
 		selectSize(2);
 		toggleFill(true);
-		selectPattern(0);
+		selectPattern(2);
 		if (toolbox) {
 			toolbox.style.left = "";
 			toolbox.style.top = "";
@@ -304,7 +304,7 @@ $("[data-reboot]")?.addEventListener("click", (e) => {
 selectTool("browse");
 selectSize(2);
 toggleFill(true);
-selectPattern(0);
+selectPattern(2);
 restore();
 
 // ----- Pictures that fail to load say so -----

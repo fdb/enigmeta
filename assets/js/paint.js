@@ -33,7 +33,7 @@ let canvas, ctx, preview, pctx, card, cutoutsLayer;
 let hicCanvas, hicCtx, hicClone, hicReady = false;
 let currentTool = "browse";
 let brushSize = 2;
-let patternIndex = 0;
+let patternIndex = 2;
 let filledShapes = true;
 
 let drawing = false;
