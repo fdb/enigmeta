@@ -487,6 +487,29 @@ input {
 	margin: 0 0 8px !important;
 	font-size: 20px;
 }
+.crumbs ol {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	white-space: nowrap;
+}
+/* The current card's title repeats the h1 below, so it is the part that gives way. */
+.crumbs li:last-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.crumbs li + li::before {
+	content: ">" / "";
+	margin: 0 0.4em;
+}
+.card-header .card-date {
+	margin-top: 10px;
+	font-family: var(--chrome);
+	font-size: 20px;
+	-webkit-font-smoothing: none;
+}
 
 /* ---------- Home ---------- */
 

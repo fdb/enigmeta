@@ -5,6 +5,7 @@ permalink: /posts/
 bodyClass: page-list
 ---
 <header class="card-header">
+	{% include "crumbs.njk" %}
 	<h1>Writing</h1>
 	<p>{{ collections.posts.length }} posts since {{ (collections.posts | last).date | year }}. Also available as a <a href="/atom.xml">feed</a>.</p>
 </header>

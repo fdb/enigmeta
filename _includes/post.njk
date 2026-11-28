@@ -4,8 +4,9 @@ bodyClass: page-post
 ---
 <article>
 	<header class="card-header">
-		<p class="card-meta"><a href="/posts/">Writing</a>, <time datetime="{{ page.date | isoDate }}">{{ page.date | longDate }}</time></p>
+		{% set trail = [{ url: "/posts/", title: "Writing" }] %}{% include "crumbs.njk" %}
 		<h1>{{ title }}</h1>
+		<p class="card-date"><time datetime="{{ page.date | isoDate }}">{{ page.date | longDate }}</time></p>
 		{% if copyright %}<p class="post-copyright">{{ copyright | safe }}</p>{% endif %}
 	</header>
 	<div class="prose post">

@@ -5,6 +5,7 @@ permalink: /projects/
 bodyClass: page-list
 ---
 <header class="card-header">
+	{% include "crumbs.njk" %}
 	<h1>Projects</h1>
 	<p>{{ collections.projects.length }} projects, {{ (collections.projects | last).date | year }} to {{ (collections.projects | first).date | year }}.</p>
 </header>

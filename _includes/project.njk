@@ -4,8 +4,9 @@ bodyClass: page-project
 ---
 <article>
 	<header class="card-header">
-		<p class="card-meta"><a href="/projects/">Projects</a>, {{ page.date | year }}</p>
+		{% set trail = [{ url: "/projects/", title: "Projects" }] %}{% include "crumbs.njk" %}
 		<h1>{{ title }}</h1>
+		<p class="card-date">{{ page.date | year }}</p>
 	</header>
 	<div class="prose">
 		{{ content | safe }}
