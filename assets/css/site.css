@@ -136,9 +136,9 @@ input {
 .toolbox {
 	position: fixed;
 	top: 28px;
-	left: 10px;
+	left: 16px;
 	z-index: 200;
-	width: 116px;
+	width: 92px;
 	background: var(--paper);
 	border: 1px solid var(--ink);
 	box-shadow: 2px 2px 0 var(--ink);
@@ -194,7 +194,7 @@ input {
 .tool-btn {
 	display: grid;
 	place-items: center;
-	height: 36px;
+	height: 27px;
 	padding: 0;
 	border: 0;
 	background: var(--paper);
