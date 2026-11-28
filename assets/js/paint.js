@@ -29,7 +29,7 @@ const WHITE_PATTERN = PATTERNS.length - 1;
 const supportsHtmlInCanvas =
 	typeof CanvasRenderingContext2D !== "undefined" && "drawElementImage" in CanvasRenderingContext2D.prototype;
 
-let canvas, ctx, preview, pctx, card;
+let canvas, ctx, preview, pctx, card, cutoutsLayer;
 let hicCanvas, hicCtx, hicClone, hicReady = false;
 let currentTool = "browse";
 let brushSize = 2;
@@ -46,7 +46,6 @@ let antTimer = null;
 let antOffset = 0;
 let textInput = null;
 const undoStack = [];
-const movedDomNodes = new Map(); // fallback DOM transforms for clear/undo
 
 const patternTiles = PATTERNS.map((_, i) => makePatternTile(i));
 
@@ -85,6 +84,10 @@ function ensure() {
 	const w = Math.ceil(card.clientWidth);
 	const h = Math.ceil(Math.min(card.clientHeight, MAX_HEIGHT));
 
+	cutoutsLayer = document.createElement("div");
+	cutoutsLayer.className = "cutouts";
+	card.append(cutoutsLayer);
+
 	canvas = document.createElement("canvas");
 	canvas.className = "paint";
 	canvas.setAttribute("aria-hidden", "true");
@@ -113,10 +116,52 @@ function ensure() {
 	canvas.addEventListener("pointercancel", onPointerUp);
 }
 
-// HTML-in-Canvas: clone the card into a hidden drawable canvas behind the card
-// so marquee & lasso selections can cut and move real rendered page pixels.
+// Clone the card's live HTML (excluding paint canvases & scripts) for both
+// HTML-in-Canvas snapshots and live, text-selectable moved/duplicated cutouts.
+function cloneCardContent(filterRect = null) {
+	const clone = document.createElement("div");
+	clone.className = card.className + " cutout-inner";
+	clone.style.width = canvas.width + "px";
+	clone.style.minHeight = canvas.height + "px";
+	for (const child of card.children) {
+		if (
+			child === canvas ||
+			child === preview ||
+			child.classList.contains("paint-text-input") ||
+			child.tagName === "SCRIPT"
+		) {
+			continue;
+		}
+		if (child === cutoutsLayer && filterRect) {
+			const sub = document.createElement("div");
+			sub.className = "cutouts";
+			for (const item of cutoutsLayer.children) {
+				const lx = parseFloat(item.style.left) || 0;
+				const ly = parseFloat(item.style.top) || 0;
+				const lw = parseFloat(item.style.width) || 0;
+				const lh = parseFloat(item.style.height) || 0;
+				const overlaps =
+					lx < filterRect.x + filterRect.w &&
+					lx + lw > filterRect.x &&
+					ly < filterRect.y + filterRect.h &&
+					ly + lh > filterRect.y;
+				if (overlaps) sub.append(item.cloneNode(true));
+			}
+			if (sub.children.length) clone.append(sub);
+			continue;
+		}
+		clone.append(child.cloneNode(true));
+	}
+	for (const el of clone.querySelectorAll("[id]")) el.removeAttribute("id");
+	for (const s of clone.querySelectorAll("script")) s.remove();
+	return clone;
+}
+
+// HTML-in-Canvas: keep a hidden drawable mirror of the card behind `.card`
+// so marquee & lasso selections can cut and drag real rendered pixels.
 function ensureHicCapture() {
-	if (!supportsHtmlInCanvas || hicCanvas || !card || !canvas) return;
+	if (!supportsHtmlInCanvas || !card || !canvas) return;
+	if (hicCanvas) return;
 	const host = card.parentElement;
 	if (!host) return;
 
@@ -129,17 +174,6 @@ function ensureHicCapture() {
 	hicCanvas.height = canvas.height;
 	hicCanvas.style.width = canvas.width + "px";
 	hicCanvas.style.height = canvas.height + "px";
-
-	hicClone = card.cloneNode(true);
-	hicClone.removeAttribute("id");
-	hicClone.removeAttribute("data-card");
-	hicClone.setAttribute("drawable", "");
-	hicClone.style.width = canvas.width + "px";
-	hicClone.style.margin = "0";
-	for (const junk of hicClone.querySelectorAll(".paint, .paint-preview, .paint-text-input, script")) {
-		junk.remove();
-	}
-	hicCanvas.append(hicClone);
 	host.insertBefore(hicCanvas, card);
 
 	hicCtx = hicCanvas.getContext("2d");
@@ -151,6 +185,18 @@ function ensureHicCapture() {
 			hicReady = true;
 		} catch {}
 	});
+	refreshHicCapture();
+}
+
+function refreshHicCapture() {
+	if (!hicCanvas || !card || !canvas) return;
+	if (hicClone) hicClone.remove();
+	hicClone = cloneCardContent();
+	hicClone.classList.remove("cutout-inner");
+	hicClone.setAttribute("drawable", "");
+	hicClone.style.position = "relative";
+	hicClone.style.margin = "0";
+	hicCanvas.append(hicClone);
 	try {
 		if (typeof hicCanvas.requestPaint === "function") hicCanvas.requestPaint();
 	} catch {}
@@ -170,7 +216,7 @@ function pushUndo() {
 	snapCanvas.width = canvas.width;
 	snapCanvas.height = canvas.height;
 	snapCanvas.getContext("2d").drawImage(canvas, 0, 0);
-	undoStack.push(snapCanvas);
+	undoStack.push({ canvas: snapCanvas, cutouts: cutoutsLayer ? cutoutsLayer.innerHTML : "" });
 	if (undoStack.length > MAX_UNDO) undoStack.shift();
 }
 
@@ -363,33 +409,28 @@ function pointInSelection(pt) {
 	);
 }
 
-function hasPaintPixels(x, y, w, h) {
-	const data = ctx.getImageData(x, y, w, h).data;
-	for (let i = 3; i < data.length; i += 4) {
-		if (data[i] > 0) return true;
-	}
-	return false;
+function polygonClip(polygon, ox, oy) {
+	return `polygon(${polygon.map((p) => `${p.x - ox}px ${p.y - oy}px`).join(", ")})`;
 }
 
-function findDomTargets(sx, sy, sw, sh) {
-	const cardBox = card.getBoundingClientRect();
-	const candidates = card.querySelectorAll(
-		".icon, .row, .home-header, .card-header, h1, h2, h3, p, blockquote, pre, .button, .about-portrait, .maze",
-	);
-	const picked = [];
-	for (const el of candidates) {
-		if (picked.some((parent) => parent.contains(el))) continue;
-		const r = el.getBoundingClientRect();
-		const ex = r.left - cardBox.left;
-		const ey = r.top - cardBox.top;
-		const overlapW = Math.min(sx + sw, ex + r.width) - Math.max(sx, ex);
-		const overlapH = Math.min(sy + sh, ey + r.height) - Math.max(sy, ey);
-		if (overlapW > 8 && overlapH > 8) {
-			const prev = movedDomNodes.get(el) || { x: 0, y: 0 };
-			picked.push({ el, baseX: prev.x, baseY: prev.y });
-		}
-	}
-	return picked;
+function makeLiveCutoutNode(sel) {
+	const wrap = document.createElement("div");
+	wrap.className = "cutout-dom";
+	wrap.style.left = sel.x + "px";
+	wrap.style.top = sel.y + "px";
+	wrap.style.width = sel.w + "px";
+	wrap.style.height = sel.h + "px";
+	if (sel.polygon) wrap.style.clipPath = polygonClip(sel.polygon, sel.origX, sel.origY);
+	const inner = sel.domSource.cloneNode(true);
+	inner.style.left = -sel.origX + "px";
+	inner.style.top = -sel.origY + "px";
+	wrap.append(inner);
+	return wrap;
+}
+
+function stampLiveCutout(sel) {
+	cutoutsLayer.append(makeLiveCutoutNode(sel));
+	if (sel.paintCanvas) ctx.drawImage(sel.paintCanvas, sel.x, sel.y);
 }
 
 function liftSelection(rect, polygon) {
@@ -399,12 +440,47 @@ function liftSelection(rect, polygon) {
 	const h = Math.max(1, Math.min(canvas.height - y, Math.ceil(rect.h)));
 	if (w < 6 || h < 6) return;
 
+	pushUndo();
+
+	// Snapshot the live DOM before punching the white cutout hole so moved &
+	// duplicated pieces stay real, text-selectable, clickable HTML.
+	const domSource = cloneCardContent({ x, y, w, h });
+
+	// Lift any paint strokes inside the selection and clear them from `.paint`.
+	const paintSlice = document.createElement("canvas");
+	paintSlice.width = w;
+	paintSlice.height = h;
+	const psctx = paintSlice.getContext("2d");
+	psctx.imageSmoothingEnabled = false;
+	if (polygon) {
+		psctx.save();
+		psctx.beginPath();
+		polygon.forEach((p, i) => (i ? psctx.lineTo(p.x - x, p.y - y) : psctx.moveTo(p.x - x, p.y - y)));
+		psctx.closePath();
+		psctx.clip();
+	}
+	psctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+	if (polygon) psctx.restore();
+
+	ctx.save();
+	if (polygon) {
+		ctx.beginPath();
+		polygon.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+		ctx.closePath();
+		ctx.clip();
+		ctx.clearRect(x, y, w, h);
+	} else {
+		ctx.clearRect(x, y, w, h);
+	}
+	ctx.restore();
+
+	// Build floating preview bitmap via HTML-in-Canvas when available.
+	let previewSlice = null;
 	if (hicReady) {
-		pushUndo();
-		const selCanvas = document.createElement("canvas");
-		selCanvas.width = w;
-		selCanvas.height = h;
-		const sctx = selCanvas.getContext("2d");
+		previewSlice = document.createElement("canvas");
+		previewSlice.width = w;
+		previewSlice.height = h;
+		const sctx = previewSlice.getContext("2d");
 		sctx.imageSmoothingEnabled = false;
 		if (polygon) {
 			sctx.save();
@@ -414,102 +490,70 @@ function liftSelection(rect, polygon) {
 			sctx.clip();
 		}
 		sctx.drawImage(hicCanvas, x, y, w, h, 0, 0, w, h);
-		sctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+		sctx.drawImage(paintSlice, 0, 0);
 		if (polygon) sctx.restore();
-
-		// Leave a crisp white MacPaint cutout behind on the paint layer.
-		ctx.save();
-		if (polygon) {
-			ctx.beginPath();
-			polygon.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-			ctx.closePath();
-			ctx.fillStyle = "#fff";
-			ctx.fill();
-		} else {
-			ctx.fillStyle = "#fff";
-			ctx.fillRect(x, y, w, h);
-		}
-		ctx.restore();
-
-		selection = { mode: "bitmap", canvas: selCanvas, x, y, w, h, origX: x, origY: y, polygon };
-		startAntsAnimation();
-		renderPreview();
-		return;
 	}
 
-	// Fallback for browsers without HTML-in-Canvas: lift paint pixels if present,
-	// otherwise let the user drag the DOM elements inside the selection.
-	if (hasPaintPixels(x, y, w, h)) {
-		pushUndo();
-		const selCanvas = document.createElement("canvas");
-		selCanvas.width = w;
-		selCanvas.height = h;
-		const sctx = selCanvas.getContext("2d");
-		sctx.imageSmoothingEnabled = false;
-		if (polygon) {
-			sctx.save();
-			sctx.beginPath();
-			polygon.forEach((p, i) => (i ? sctx.lineTo(p.x - x, p.y - y) : sctx.moveTo(p.x - x, p.y - y)));
-			sctx.closePath();
-			sctx.clip();
-		}
-		sctx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
-		if (polygon) sctx.restore();
+	// Punch a crisp white hole over the cut-out area (blocks ghost text selection).
+	const hole = document.createElement("div");
+	hole.className = "cutout-hole";
+	hole.style.left = x + "px";
+	hole.style.top = y + "px";
+	hole.style.width = w + "px";
+	hole.style.height = h + "px";
+	if (polygon) hole.style.clipPath = polygonClip(polygon, x, y);
+	cutoutsLayer.append(hole);
 
-		ctx.save();
-		if (polygon) {
-			ctx.beginPath();
-			polygon.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-			ctx.closePath();
-			ctx.clip();
-			ctx.clearRect(x, y, w, h);
-		} else {
-			ctx.clearRect(x, y, w, h);
-		}
-		ctx.restore();
+	selection = {
+		previewCanvas: previewSlice,
+		paintCanvas: paintSlice,
+		domSource,
+		liveNode: null,
+		x,
+		y,
+		w,
+		h,
+		origX: x,
+		origY: y,
+		polygon,
+	};
 
-		selection = { mode: "bitmap", canvas: selCanvas, x, y, w, h, origX: x, origY: y, polygon };
-		startAntsAnimation();
-		renderPreview();
-		return;
+	// Without HTML-in-Canvas, drag the live clipped DOM cutout directly.
+	if (!previewSlice) {
+		selection.liveNode = makeLiveCutoutNode(selection);
+		cutoutsLayer.append(selection.liveNode);
 	}
 
-	const domTargets = findDomTargets(x, y, w, h);
-	if (domTargets.length) {
-		selection = { mode: "dom", domTargets, x, y, w, h, origX: x, origY: y, polygon };
-		startAntsAnimation();
-		renderPreview();
-	}
+	startAntsAnimation();
+	renderPreview();
 }
 
 export function commitSelection() {
 	if (!selection) return;
-	if (selection.mode === "bitmap") {
-		ctx.drawImage(selection.canvas, selection.x, selection.y);
-		persist();
+	if (selection.liveNode) {
+		if (selection.paintCanvas) ctx.drawImage(selection.paintCanvas, selection.x, selection.y);
+	} else {
+		stampLiveCutout(selection);
 	}
+	persist();
 	selection = null;
 	dragSel = null;
 	document.documentElement.removeAttribute("data-tool-drag");
 	stopAntsAnimation();
 	if (pctx) pctx.clearRect(0, 0, preview.width, preview.height);
+	refreshHicCapture();
 }
 
 export function deleteSelection() {
 	if (!selection) return false;
-	if (selection.mode === "dom") {
-		for (const item of selection.domTargets) {
-			item.el.style.visibility = "hidden";
-			movedDomNodes.set(item.el, { ...(movedDomNodes.get(item.el) || { x: 0, y: 0 }), hidden: true });
-		}
-	} else {
-		persist();
-	}
+	if (selection.liveNode) selection.liveNode.remove();
+	persist();
 	selection = null;
 	dragSel = null;
 	document.documentElement.removeAttribute("data-tool-drag");
 	stopAntsAnimation();
 	if (pctx) pctx.clearRect(0, 0, preview.width, preview.height);
+	refreshHicCapture();
 	return true;
 }
 
@@ -523,15 +567,9 @@ export function nudgeSelection(dx, dy) {
 function moveSelectionBy(dx, dy) {
 	selection.x += dx;
 	selection.y += dy;
-	if (selection.mode === "dom") {
-		const totalDx = selection.x - selection.origX;
-		const totalDy = selection.y - selection.origY;
-		for (const item of selection.domTargets) {
-			const nx = item.baseX + totalDx;
-			const ny = item.baseY + totalDy;
-			item.el.style.transform = `translate(${nx}px, ${ny}px)`;
-			movedDomNodes.set(item.el, { x: nx, y: ny });
-		}
+	if (selection.liveNode) {
+		selection.liveNode.style.left = selection.x + "px";
+		selection.liveNode.style.top = selection.y + "px";
 	}
 }
 
@@ -555,8 +593,10 @@ function renderPreview() {
 	pctx.clearRect(0, 0, preview.width, preview.height);
 
 	if (selection) {
-		if (selection.mode === "bitmap") {
-			pctx.drawImage(selection.canvas, selection.x, selection.y);
+		if (selection.previewCanvas) {
+			pctx.drawImage(selection.previewCanvas, selection.x, selection.y);
+		} else if (selection.paintCanvas) {
+			pctx.drawImage(selection.paintCanvas, selection.x, selection.y);
 		}
 		const dx = selection.x - selection.origX;
 		const dy = selection.y - selection.origY;
@@ -661,10 +701,11 @@ function onPointerDown(e) {
 	if (currentTool === "marquee" || currentTool === "lasso") {
 		ensureHicCapture();
 		if (selection && pointInSelection(pt)) {
-			// Option/Alt-drag duplicates a bitmap selection, just like MacPaint.
-			if (e.altKey && selection.mode === "bitmap") {
-				ctx.drawImage(selection.canvas, selection.x, selection.y);
+			// Option/Alt-drag stamps a live, selectable duplicate in place, just like MacPaint.
+			if (e.altKey) {
+				stampLiveCutout(selection);
 				persist();
+				refreshHicCapture();
 			}
 			dragSel = { last: pt };
 			try {
@@ -855,7 +896,7 @@ export function hasSelection() {
 
 export function undo() {
 	if (selection) {
-		// Cancel active selection and restore pre-lift canvas
+		if (selection.liveNode) selection.liveNode.remove();
 		selection = null;
 		dragSel = null;
 		document.documentElement.removeAttribute("data-tool-drag");
@@ -865,12 +906,15 @@ export function undo() {
 	if (!undoStack.length || !ctx) return;
 	const prev = undoStack.pop();
 	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	ctx.drawImage(prev, 0, 0);
+	ctx.drawImage(prev.canvas, 0, 0);
+	if (cutoutsLayer) cutoutsLayer.innerHTML = prev.cutouts;
 	persist();
+	refreshHicCapture();
 }
 
 export function erase() {
 	commitTextInput();
+	if (selection?.liveNode) selection.liveNode.remove();
 	selection = null;
 	dragSel = null;
 	document.documentElement.removeAttribute("data-tool-drag");
@@ -880,11 +924,8 @@ export function erase() {
 		pushUndo();
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 	}
-	for (const [el] of movedDomNodes) {
-		el.style.transform = "";
-		el.style.visibility = "";
-	}
-	movedDomNodes.clear();
+	if (cutoutsLayer) cutoutsLayer.innerHTML = "";
+	refreshHicCapture();
 	save(key, null);
 }
 
